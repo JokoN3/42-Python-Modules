@@ -1,0 +1,80 @@
+This project (**The Codex: Packages, Environments and the Alchemist’s Toolchain**) is designed to teach you how Python manages **environments, dependencies, configuration, package architecture, and the import system**.
+
+Because your evaluation expects you to explain *why* things work (or break) rather than just getting the code to run, here are the key concepts you need to master, mapped to each part of the subject:
+
+---
+
+### 1. Toolchain & Code Quality Standards (General Instructions)
+* **Type Checking (`mypy`)**: Writing comprehensive type annotations for function parameters and return types (e.g., `def create_fire() -> str:`), and knowing why `ft_alembic_1.py` intentionally triggers a `mypy` error (calling an attribute on `alchemy` that wasn't exposed in `__init__.py`).
+* **Linting (`flake8`)**: Adhering to PEP 8. Specifically, in `__init__.py` files, importing a symbol only to expose it to external callers causes `flake8` to flag it as an unused import (`F401`) and `mypy` to complain about implicit re-exports. You should learn the standard ways to handle this (e.g., defining `__all__`, explicit re-export syntax `from .elements import create_air as create_air`, or `# noqa: F401`).
+* **Module Lookup Rules**: You are forbidden from modifying `sys.path`, meaning you need to understand how Python naturally resolves imports from the working directory / script root.
+
+---
+
+### 2. Virtual Environments & Dependency Management (Exercise 0)
+* **Virtual Environments (`venv`)**:
+  * Creating and activating isolated environments (`python3 -m venv lab_env`, `source lab_env/bin/activate`).
+  * **Programmatic detection**: How Python tracks whether it is inside a venv (`sys.prefix != sys.base_prefix`, or checking `VIRTUAL_ENV` in `os.environ`) and where packages live (`site.getsitepackages()`).
+  * **Scope of isolation (Evaluation Question)**: Understand what a venv *does* isolate (Python packages in `site-packages`, Python binary symlinks, CLI tools installed via pip) vs. what it *does not* isolate (the OS, system-level C libraries, environment variables, filesystem, network).
+* **`pip` vs. `Poetry`**:
+  * `requirements.txt` (with `pip`) declares what to install and resolves versions at install time—meaning two installs at different times might pull different sub-dependency versions unless strictly pinned.
+  * `pyproject.toml` + `poetry.lock` (with Poetry) separates your direct constraints from a lockfile that pins exact resolved versions and hashes for every transitive dependency, guaranteeing identical reproducible environments.
+* **Safe/Dynamic Importing**: Using `importlib` (or `try/except ImportError`) to check whether external packages like `pandas` and `numpy` are installed and read their versions without crashing.
+
+---
+
+### 3. Environment Configuration & Secrets Management (Exercise 1)
+* **Twelve-Factor Config & `.env` Files**:
+  * Why secrets (`API_KEY`, `DATABASE_URL`, etc.) belong in environment variables rather than hardcoded in source code, and how `python-dotenv` (`load_dotenv()`) loads `.env` files during local development.
+* **Configuration Precedence**:
+  * OS environment variables must **override** `.env` file values (the default behavior of `load_dotenv()`), which in turn override fallback default values in code.
+* **Git Hygiene**:
+  * Using `.gitignore` to prevent `.env` from ever being committed, while committing a `.env.example` template with placeholder keys so teammates know which variables are required.
+* **Security Limitations (Evaluation Question)**:
+  * Understand why env vars are safer than hardcoded constants (kept out of Git history, swappable per environment), **and** what is still unsafe about them (inherited by child processes, readable via `/proc/<pid>/environ` or debug dumps/error logs, plaintext in memory/shell history).
+
+---
+
+### 4. Packages, Modules & `__init__.py` (Exercise 2)
+* **Module vs. Package**:
+  * A single `.py` file (like root `elements.py`) is a **module**; a directory containing `__init__.py` (like `alchemy/`) is a **package**.
+* **The Role of `__init__.py` as a Gateway (Evaluation Question)**:
+  * When you run `import alchemy`, Python executes `alchemy/__init__.py`. It does **not** automatically import submodules inside `alchemy/`.
+  * Therefore, `alchemy/elements.py` can exist and define `create_earth()`, yet `alchemy.create_earth()` raises an `AttributeError` unless `alchemy/__init__.py` explicitly imports/exposes it. Nothing was made "private"—it simply wasn't bound into the `alchemy` package namespace.
+
+---
+
+### 5. Nested Imports: Absolute vs. Relative Paths (Exercise 3)
+* **`import x` vs. `from x import y`**:
+  * Importing the whole module/package namespace vs. binding specific functions directly into your current module's namespace.
+* **Absolute vs. Relative Imports (Evaluation Question)**:
+  * **Absolute imports** (e.g., `import elements`, `from alchemy.potions import strength_potion`) start from the top-level directory in `sys.path`.
+  * **Relative imports** (e.g., `from .elements import create_earth`, `from ..potions import strength_potion`) navigate relative to the current module's `__package__` using dots (`.` = current directory, `..` = parent directory).
+  * **When to use each & key edge cases**:
+    * Absolute imports are PEP 8's default: explicit, readable, and **required** when crossing out of your top-level package (for example, `alchemy/potions.py` reaching `elements.py` at the project root cannot use `..elements` because relative imports cannot go above the top-level package `alchemy`).
+    * Relative imports keep internal subpackage references concise and resilient if the parent package is renamed, though they break if a file inside the package is executed directly as a script (`python3 alchemy/transmutation/recipes.py`) instead of being imported or run with `-m`.
+* **Name Shadowing / Collisions**: Notice that this project intentionally has both `./elements.py` and `./alchemy/elements.py`—understanding absolute vs. relative imports is what keeps them from colliding.
+
+---
+
+### 6. Circular Dependencies & Python's Import Lifecycle (Exercise 4)
+* **How Python Imports Work Under the Hood**:
+  1. When module `A` is imported, Python registers an empty module object for `A` in `sys.modules` and begins executing `A` top-to-bottom.
+  2. If `A` imports `B` at the top of the file before defining its own functions, Python pauses `A` and starts executing `B`.
+  3. If `B` executes `from A import some_func` at the top level, `A` is still **partially initialized** (`some_func` hasn't been `def`-ined yet), causing an `ImportError`.
+* **Why One Grimoire Works and the Other Explodes (Evaluation Question)**:
+  * Both `light_*` and `dark_*` have mutual dependencies (`spellbook` ↔ `validator`), so the difference isn't the relationship—it's **when** the import happens (a design/structural choice).
+* **Strategies to Resolve Circular Imports (Be Ready to Explain Alternatives)**:
+  1. **Deferred / Lazy (Local) Import**: Move one of the `import` statements inside the function that needs it instead of the top of the file. Both modules finish initializing first, and the import resolves cleanly when the function is called.
+  2. **Module-level Import (`import ...` instead of `from ... import ...`)**: Importing the module object itself (`from . import light_spellbook`) succeeds even while the module is partially initialized in `sys.modules`, as long as the attribute (`light_spellbook.light_spell_allowed_ingredients()`) is only accessed inside a function at runtime rather than at top-level import time.
+  3. **Architectural Refactoring (Best practice in real codebases)**: Eliminate the cycle entirely—either move shared data/constants into a third shared module (`ingredients.py`) that both import, or invert the dependency by passing the allowed list as an argument rather than having the validator reach back into the spellbook. (For this exercise's fixed signatures, #1 or #2 keeps the required two-file design working.)
+
+---
+
+### Quick Evaluation Checklist
+Before your defense, make sure you can do these live without hesitation:
+1. Create a fresh `venv` from scratch, activate it, install from `requirements.txt` or `poetry`, and explain why `sys.prefix` changed.
+2. Override a `.env` variable from the terminal (`MATRIX_MODE=production ...`) and explain the precedence order.
+3. Add or remove an exposed function in `alchemy/__init__.py` and explain the resulting `AttributeError` (or `mypy`/`flake8` behavior).
+4. Explain why `alchemy/potions.py` can reach root `elements.py` and `alchemy/elements.py` simultaneously without conflict.
+5. Break `light_spellbook.py` / `light_validator.py` into a circular `ImportError` on purpose, and fix `dark_spellbook.py` / `dark_validator.py` using at least two different techniques.
