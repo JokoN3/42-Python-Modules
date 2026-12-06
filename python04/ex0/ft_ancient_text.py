@@ -1,8 +1,9 @@
 import sys
+from typing import IO
 
 
 def attempt_read(file_name: str) -> None:
-    file = None
+    file: IO[str] | None = None
     try:
         file = open(file_name, "r")
         content: str = file.read()
