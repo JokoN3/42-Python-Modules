@@ -43,7 +43,7 @@ def main() -> None:
 
     print("\n========================================")
     try:
-        invalid_station = SpaceStation(
+        SpaceStation(
             station_id="ISS001",
             name="International Space Station",
             crew_size=21,
@@ -52,7 +52,6 @@ def main() -> None:
             is_operational=True,
             last_maintenance=datetime(2026, 1, 1, 1, 1)
         )
-        print(f"{invalid_station}")
     except ValidationError as e:
         print("Expected validation error:")
         print(e.errors()[0]["msg"])
